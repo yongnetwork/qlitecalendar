@@ -2,6 +2,14 @@
 
 原生托盘日历：万年历、整点报时。第一阶段只做 Windows，`qd-core` / `qd-ui` 保持平台无关，以后给 macOS 复用。
 
+安装包和便携版见 [Releases](https://github.com/yongdesign/qlitecalendar/releases)。
+
+## 界面预览
+
+<p align="center">
+  <img src="assets/screenshots/preview.png" alt="轻点日历界面预览：主面板、设置页与未来天气窗口" width="760">
+</p>
+
 ## 编译
 
 ```powershell
