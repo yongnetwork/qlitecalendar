@@ -1,5 +1,5 @@
 <p align="center">
-  <strong>简体中文</strong> · <a href="README.en.md">English</a>
+  <strong>简体中文</strong> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.en.md">English</a>
 </p>
 
 # 轻点日历（Windows）
