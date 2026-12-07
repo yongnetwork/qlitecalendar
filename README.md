@@ -1,3 +1,7 @@
+<p align="center">
+  <strong>简体中文</strong> · <a href="README.en.md">English</a>
+</p>
+
 # 轻点日历（Windows）
 
 原生托盘日历：万年历、整点报时。第一阶段只做 Windows，`qd-core` / `qd-ui` 保持平台无关，以后给 macOS 复用。
