@@ -14,7 +14,13 @@ use qd_core::Date;
 
 /// 与小程序原版共用的后端；公开仓库默认用占位域名，正式打包时可通过编译期环境变量 QINGDIAN_API_BASE 注入
 pub const BASE_URL: &str = match option_env!("QINGDIAN_API_BASE") {
-    Some(url) => url,
+    Some(url) => {
+        if url.is_empty() {
+            "https://api.example.com"
+        } else {
+            url
+        }
+    }
     None => "https://api.example.com",
 };
 pub const VERSION_PATH: &str = "/api/desktop/version";
