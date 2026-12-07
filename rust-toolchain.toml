@@ -1,0 +1,5 @@
+# 与 scripts/setup-toolchain.ps1 里的版本保持一致（便携工具链没有 rustup，不读这个文件；CI 会读）
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

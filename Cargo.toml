@@ -1,0 +1,28 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "apps/qingdian"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace.dependencies]
+qd-core = { path = "crates/qd-core" }
+qd-ui = { path = "crates/qd-ui" }
+qd-api = { path = "crates/qd-api" }
+qd-win = { path = "crates/qd-win" }
+qd-mac = { path = "crates/qd-mac" }
+windows-sys = "0.61.2"
+
+# 体积优先
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# 测试要逐日核对两百年，不优化会很慢
+[profile.dev]
+opt-level = 1

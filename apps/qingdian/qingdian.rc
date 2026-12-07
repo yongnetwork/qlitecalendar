@@ -1,0 +1,30 @@
+// ASCII only: Chinese text is written as \x escapes so every resource compiler reads it the same way.
+#define STR2(x) #x
+#define STR(x) STR2(x)
+
+1 ICON "../../assets/icons/app.ico"
+1 24 "qingdian.manifest"
+
+1 VERSIONINFO
+FILEVERSION VER_A,VER_B,VER_C,0
+PRODUCTVERSION VER_A,VER_B,VER_C,0
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404b0"
+        BEGIN
+            VALUE "FileDescription", L"\x8F7B\x70B9\x65E5\x5386"
+            VALUE "ProductName", L"\x8F7B\x70B9\x65E5\x5386"
+            VALUE "InternalName", "qingdian"
+            VALUE "OriginalFilename", "qingdian.exe"
+            VALUE "FileVersion", STR(VER_A) "." STR(VER_B) "." STR(VER_C)
+            VALUE "ProductVersion", STR(VER_A) "." STR(VER_B) "." STR(VER_C)
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0804, 0x04b0
+    END
+END
