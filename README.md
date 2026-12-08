@@ -6,7 +6,7 @@
 
 原生托盘日历：万年历、整点报时。第一阶段只做 Windows，`qd-core` / `qd-ui` 保持平台无关，以后给 macOS 复用。
 
-安装包和便携版见 [Releases](https://github.com/yongdesign/qlitecalendar/releases)。
+安装包和便携版见 [Releases](https://github.com/yongnetwork/qlitecalendar/releases)。
 
 ## 界面预览
 

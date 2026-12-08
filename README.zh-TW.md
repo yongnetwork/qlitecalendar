@@ -6,7 +6,7 @@
 
 原生系統匣日曆：萬年曆、整點報時、天氣預報。第一階段先支援 Windows，`qd-core` / `qd-ui` 保持平台無關，後續方便讓 macOS 共用。
 
-安裝包與可攜版請見 [Releases](https://github.com/yongdesign/qlitecalendar/releases)。
+安裝包與可攜版請見 [Releases](https://github.com/yongnetwork/qlitecalendar/releases)。
 
 ## 介面預覽
 

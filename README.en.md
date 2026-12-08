@@ -6,7 +6,7 @@
 
 Native system tray calendar featuring a Chinese perpetual almanac, hourly chimes, and weather forecast. Phase 1 targets Windows, while keeping `qd-core` and `qd-ui` platform-agnostic for future macOS reuse.
 
-Installer and portable builds are available on [Releases](https://github.com/yongdesign/qlitecalendar/releases).
+Installer and portable builds are available on [Releases](https://github.com/yongnetwork/qlitecalendar/releases).
 
 ## Preview
 
