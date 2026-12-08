@@ -598,6 +598,11 @@ mod tests {
     #[test]
     fn lives_on_a_stand_in_clock() {
         use windows_sys::Win32::Graphics::Gdi::{BitBlt, GetDC, ReleaseDC, SRCCOPY};
+        // GitHub Actions 的 Windows 机器从窗口 DC 读回的是纯色，验不了像素；本机照常跑
+        if std::env::var_os("GITHUB_ACTIONS").is_some() {
+            eprintln!("skipped: GitHub Actions cannot read window pixels back");
+            return;
+        }
         let fake = Fake::new();
         assert!(!fake.clips());
         let clock = TaskbarClock::start_on(null_mut(), fake.handle(), true).expect("挂得上");
