@@ -93,7 +93,7 @@ Disabled by default; pass `qingdian.exe --glass` to enable (takes effect on Wind
 - On the hour/half-hour, the main process spawns a short-lived helper subprocess `qingdian.exe --chime <bell|cuckoo|voice|bell_voice> <hour> <min> <volume>` and exits once playback finishes. Playing audio in the main process permanently loads 29 extra DLLs and adds ~5 MB working set; speech synthesis is even heavier (~10 MB in the subprocess).
 - Bell and cuckoo tones are synthesized at runtime (`chime/synth.rs`) with zero bundled audio assets. Voice announcements use the system Chinese SAPI voice and fall back to the bell if unavailable.
 - Bell + voice: the bell plays asynchronously, speech starts ~0.9s after the final strike over the lingering resonance (~5s total on the hour). Plays only the bell if no Chinese voice is installed.
-- Simultaneously displays a centered time card on the monitor containing the cursor with large-font time only (`announce.rs`, layout in `qd-ui/src/announce.rs`): 0.2s fade-in, 6s hold, 0.6s fade-out, click to dismiss early. Never steals focus or enters the taskbar; the window is created on demand and destroyed on close. Suppressed during full-screen apps or lock screen. Controlled by `chime_popup` (on by default; also shown on preview or toggle).
+- Simultaneously displays a centered time card on the monitor containing the cursor with large-font time only (`announce.rs`, layout in `qd-ui/src/announce.rs`), on a compact 208×80 background that fits closely around the digits: 0.2s fade-in, 6s hold, 0.6s fade-out, click to dismiss early. Never steals focus or enters the taskbar; the window is created on demand and destroyed on close. Suppressed during full-screen apps or lock screen. While visible it returns to the top of the topmost band every 250 ms, so always-on-top windows opened later cannot cover it; if an app goes full screen in the meantime, the card closes immediately. Controlled by `chime_popup` (on by default; also shown on preview or toggle).
 - Missed chimes older than 2 minutes (e.g., sleep wake or forward clock jump) are skipped; the same slot will not repeat within 10 minutes (e.g., backward clock sync).
 - Settings are stored in `%APPDATA%\QingDian\settings.ini` with unknown keys preserved. Setting `QINGDIAN_DATA` redirects the data directory so tests never touch live settings.
 - `scripts\chime-live.ps1` waits for a real hour/half-hour mark and records launch timing and audio output.
@@ -109,11 +109,21 @@ Disabled by default; pass `qingdian.exe --glass` to enable (takes effect on Wind
 - Local mock/dev backend: `node tools\local-api\server.mjs 39118` with `QINGDIAN_API=http://127.0.0.1:39118` (only honored when `QINGDIAN_DATA` is set). Used by `scripts\smoke-prefs.ps1`.
 - Release builds default the API base to `https://api.example.com` in the public repo and accept a custom endpoint at compile time via `QINGDIAN_API_BASE`.
 
+## Skins
+
+Pick one from the tray menu under "皮肤" (Skin): follow the system (default, light or dark), navy, Chinese red, dark green, paper, or pure black (`skin = auto|navy|red|green|paper|black`).
+
+- Each skin is a single fixed palette with no light/dark variants (`of_skin` in `qd-ui/src/theme.rs`). High contrast mode takes precedence over skins.
+- Skins apply to the calendar, the forecast window, and the chime card. The taskbar clock is not skinned: it follows the taskbar's light/dark mode, and other colors could be unreadable there.
+- To add a skin, add a palette to `theme.rs`, include it in the contrast test, and add a variant to `Skin` in `settings.rs`. `festival` is each skin's secondary color (festival names, plus links and the low-temperature line in the forecast window) and must stay distinguishable from the weekend, makeup-workday, and auspicious/inauspicious colors.
+
 ## Replacing the System Clock (Windows 10)
 
 `taskbar.rs`: replaces the taskbar clock by creating a child window inside `TrayClockWClass` on a dedicated thread.
 
-Time defaults to 24-hour format (`clock_24h = on`, e.g. `16:05`), independent of system format. When 12-hour format is selected, it follows the system's 12-hour pattern (or constructs AM/PM automatically if the OS uses 24-hour format), toggled directly on the "Replace system clock" row.
+By default it looks like the system clock: time and weekday on the first line (`03:03 星期三`), date on the second (`2026-12-09`). When space is tight, the weekday is dropped and the date shortens to `12/9` (`qd-ui/src/bar.rs`). The second line can show the date, the lunar date, or the weather (`clock_line = date|lunar|weather`, default `date`; the older `clock_weather = on` is read as `weather`), chosen under "Switch city" in the forecast window.
+
+Time defaults to 24-hour format with a leading zero (`clock_24h = on`, e.g. `16:05`, `03:03`), independent of system format. When 12-hour format is selected, it follows the system's 12-hour pattern (or constructs AM/PM automatically if the OS uses 24-hour format), toggled directly on the "Replace system clock" row.
 
 - **Why a child window**: when implemented as a sibling window, Explorer raises the native clock back to the top whenever any tray icon flashes, causing a constant Z-order fight.
 - Adds `WS_CLIPCHILDREN` to the system clock window and clears it on exit (harmless if left over on crash, cleared on next clean exit).
@@ -129,10 +139,13 @@ Time defaults to 24-hour format (`clock_24h = on`, e.g. `16:05`), independent of
 - When city is set to "Auto", the subprocess queries Windows Location (`location.rs`, WinRT `Geolocator`, up to 8s timeout), converts to GCJ-02, and rounds to 0.01° (~1 km) for district-level accuracy; falls back to IP lookup if location is disabled, unavailable, or outside coverage. The main process only reads the registry to check location permission without loading WinRT (`QINGDIAN_LOCATION=1` enables it in tests).
 - Fetched in subprocess `--weather <auto|lat*100,lon*100>`, validated and stored in `cache\weather.txt` (timestamp, location, raw payload). Empty weather descriptions are rejected.
 - No background polling by default: opening the calendar refreshes if data is older than 30 minutes; hourly background updates run only when the second taskbar line is set to show weather. Data older than 6 hours is hidden.
-- Clicking the weather card opens the 800×400 "Forecast" window (`qd-ui/src/forecast.rs` + `qd-win/src/forecast.rs`) showing current conditions on the left and up to 4 days of day/night icons, high/low temperature curves, and wind on the right. Borderless, draggable, not shown in taskbar or always-on-top; "Switch city" transitions inline inside the same window.
+- Clicking the weather card opens the 800×400 "Forecast" window (`qd-ui/src/forecast.rs` + `qd-win/src/forecast.rs`) showing current conditions on the left and up to 4 days of day/night icons, high/low temperature curves, and wind on the right. Borderless, draggable, not shown in taskbar or always-on-top; "Switch city" opens the weather settings inside the same window. The back button or `Esc` goes back one level, and `Esc` on the forecast page closes the window. Picking a city or "Auto" returns to the forecast.
+- "Weather" on the calendar's settings page is a plain on/off switch. The city and the second taskbar line are both set under "Switch city" in the forecast window.
 - City list and coordinates are generated by `tools/gen-cities` from GeoNames (CC BY 4.0, attributed at the bottom of the weather settings page). `scripts\smoke-forecast.ps1` and `scripts\smoke-prefs.ps1` cover the forecast window and city picker end-to-end.
 
 ## Building While the App Is Running
+
+The real backend address is not in the public repo. Put it in `scripts\local-api-base.txt` (one line, git-ignored), and `. .\scripts\env.ps1` sets it as the compile-time variable `QINGDIAN_API_BASE`. Builds without it talk to the placeholder domain and get no weather, holidays, or update checks.
 
 If a running `qingdian.exe` locks `target\release`, compile to an alternate target directory and point test scripts via `$env:QD_EXE`:
 
