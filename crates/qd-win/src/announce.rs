@@ -1,5 +1,7 @@
 //! 报时时屏幕中间的时间卡片。到点才建窗口，淡出后销毁，平时不占任何资源。
 //! 不抢焦点、不进任务栏，点一下提前关掉。
+//! 显示期间一直压在最上面：别的置顶窗口（日历弹窗、截图工具、其他程序的"总在最前"）
+//! 后来居上也会被它再盖回去；只有全屏程序例外，中途有程序全屏就直接关掉。
 
 use std::cell::RefCell;
 use std::mem::{size_of, zeroed};
@@ -17,18 +19,22 @@ use windows_sys::Win32::System::SystemInformation::GetTickCount64;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, KillTimer, LoadCursorW,
-    RegisterClassW, SetLayeredWindowAttributes, SetTimer, ShowWindow, CS_DROPSHADOW, IDC_HAND,
-    LWA_ALPHA, SW_SHOWNOACTIVATE, WM_DISPLAYCHANGE, WM_ERASEBKGND, WM_LBUTTONUP, WM_PAINT,
-    WM_TIMER, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_POPUP,
+    RegisterClassW, SetLayeredWindowAttributes, SetTimer, SetWindowPos, ShowWindow, CS_DROPSHADOW,
+    HWND_TOPMOST, IDC_HAND, LWA_ALPHA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNOACTIVATE,
+    WM_DISPLAYCHANGE, WM_ERASEBKGND, WM_LBUTTONUP, WM_PAINT, WM_TIMER, WNDCLASSW, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
+use crate::chime::fullscreen;
 use crate::look::Look;
 use crate::render_gdi::{draw, Dib};
 use crate::util::wide;
 
 const CLASS: &str = "QingDian.Calendar.Announce";
 const TIMER_FRAME: usize = 1;
+/// 隔一会儿看看有没有被别的置顶窗口盖住、有没有程序进了全屏
+const TIMER_TOP: usize = 2;
+const TOP_EVERY_MS: u32 = 250;
 
 struct Card {
     hwnd: HWND,
@@ -117,7 +123,22 @@ pub fn show(hour: u32, minute: u32) {
         CARD.set(Some(Card { hwnd, dib, shown_at: tick() }));
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         UpdateWindow(hwnd);
+        stay_on_top(hwnd);
+        SetTimer(hwnd, TIMER_TOP, TOP_EVERY_MS, None);
         next_frame(hwnd);
+    }
+}
+
+/// 回到置顶窗口的最上层，不抢焦点
+fn stay_on_top(hwnd: HWND) {
+    if fullscreen() {
+        close();
+        return;
+    }
+    // SAFETY: hwnd 是当前的卡片窗口。
+    unsafe {
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags);
     }
 }
 
@@ -141,6 +162,7 @@ pub fn close() {
     // SAFETY: 窗口由 show 创建，属于当前线程。
     unsafe {
         KillTimer(card.hwnd, TIMER_FRAME);
+        KillTimer(card.hwnd, TIMER_TOP);
         DestroyWindow(card.hwnd);
     }
 }
@@ -159,6 +181,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
         }
         WM_ERASEBKGND => return 1,
         WM_TIMER if wp == TIMER_FRAME => next_frame(hwnd),
+        WM_TIMER if wp == TIMER_TOP => stay_on_top(hwnd),
         // 点一下提前关；屏幕变了位置就不准了
         WM_LBUTTONUP | WM_DISPLAYCHANGE => close(),
         _ => return DefWindowProcW(hwnd, msg, wp, lp),

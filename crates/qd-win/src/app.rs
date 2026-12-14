@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use qd_core::calendar::Holidays;
 use qd_core::chime::{Context, Scheduler, Slot, Sound};
-use qd_core::settings::{Change, Settings};
+use qd_core::settings::{Change, ClockLine, Settings};
 use qd_core::weather::{CityId, MAX_AGE_MS};
 use qd_core::Date;
 use qd_ui::placement::IRect;
@@ -46,7 +46,7 @@ use crate::popup::Popup;
 use crate::taskbar::{self, TaskbarClock, WM_CLOCK};
 use crate::tray::{Tray, WM_TRAY};
 use crate::util::wide;
-use crate::{announce, autostart, hotkey, location, net, open, store};
+use crate::{announce, autostart, hotkey, location, look, net, open, store};
 
 const NIN_KEYSELECT: u32 = NIN_SELECT | NINF_KEY;
 /// 在 Win32_UI_Controls 里，值固定
@@ -156,14 +156,17 @@ impl App {
         self.update_bar_weather();
     }
 
+    /// 任务栏时钟的第二行：日期、农历或天气（没有天气时显示日期）
     fn update_bar_weather(&self) {
-        let shown = self.settings.borrow().clock_weather;
+        let line = self.settings.borrow().clock_line;
+        let shown = line == ClockLine::Weather;
         let status = self.status.borrow();
         let lines = match status.weather.as_ref().filter(|_| shown) {
             Some(w) => vec![format!("{} {}°", w.text, w.temp), format!("{}°", w.temp)],
             None => Vec::new(),
         };
         if let Some(b) = self.bar.borrow().as_ref() {
+            b.set_lunar(line == ClockLine::Lunar);
             b.set_weather(lines);
         }
     }
@@ -171,7 +174,7 @@ impl App {
     /// 任务栏上显示天气时，下一次更新的时刻；不显示就不在后台联网
     fn hourly_weather(&self, utc: i64) -> Option<i64> {
         let s = self.settings.borrow();
-        let shown = s.weather && s.clock_weather && self.bar.borrow().is_some();
+        let shown = s.weather && s.clock_line == ClockLine::Weather && self.bar.borrow().is_some();
         let free = self.forecaster.handle().is_none() && store::api_base().is_some();
         let next = || self.weather_plan.borrow().next_hourly(utc, self.weather_at.get());
         (shown && free).then(next)
@@ -337,13 +340,17 @@ impl App {
                 self.status.borrow_mut().hotkey_failed = !hotkey::register(self.hwnd, h);
             }
             Change::PlainIcon(_) => self.redraw(),
+            Change::Skin(k) => {
+                look::set_skin(k);
+                self.redraw();
+            }
             Change::ReplaceClock(_) => self.sync_bar(),
             Change::Hour24(on) => {
                 if let Some(b) = self.bar.borrow().as_ref() {
                     b.set_hour24(on);
                 }
             }
-            Change::Weather(_) | Change::City(_) | Change::ClockWeather(_) => {
+            Change::Weather(_) | Change::City(_) | Change::ClockLine(_) => {
                 // 正在取的可能是旧城市的，不要了
                 self.forecaster.stop();
                 self.weather_plan.borrow_mut().reset();
@@ -536,12 +543,14 @@ pub fn run() -> i32 {
         }
         // 毛玻璃还没有在 Win11 真机上验证，先用启动参数打开
         let glass = args.iter().any(|a| a == "--glass");
+        // 皮肤要在建窗口之前定下来
+        let settings = store::load();
+        look::set_skin(settings.skin);
         let (Some(popup), Some(timer)) = (Popup::new(Some(popup_proc), glass), Timer::new()) else {
             return 1;
         };
 
         let today = clock::today();
-        let settings = store::load();
         autostart::repair();
         let plan = match store::api_base() {
             Some(_) => Plan::at_start(clock::instant().0, store::last_fetch(), random()),

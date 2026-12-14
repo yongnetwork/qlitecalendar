@@ -1,8 +1,11 @@
-//! 外观：跟随系统的深浅色、高对比度，以及 Win11 的毛玻璃。
+//! 外观：用户选的皮肤（默认跟随系统的深浅色）、高对比度，以及 Win11 的毛玻璃。
 
 use std::mem::{size_of, zeroed};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-use qd_ui::theme::{DARK, LIGHT};
+use qd_core::settings::Skin;
+
+use qd_ui::theme::of_skin;
 use qd_ui::{Color, Theme};
 use windows_sys::Wdk::System::SystemServices::RtlGetVersion;
 use windows_sys::Win32::Foundation::HWND;
@@ -26,6 +29,19 @@ const BUILD_WIN11: u32 = 22_000;
 const BUILD_WIN11_22H2: u32 = 22_621;
 /// 毛玻璃上面盖一层主题底色的不透明度，保证文字清晰
 const OPACITY: f32 = 0.8;
+
+/// 当前皮肤在 Skin::ALL 里的位置。所有窗口都在主线程，但时钟线程也可能来读，用原子量
+static SKIN: AtomicUsize = AtomicUsize::new(0);
+
+/// 换皮肤。之后新建的窗口和 refresh 都按新的来
+pub fn set_skin(skin: Skin) {
+    let i = Skin::ALL.iter().position(|s| *s == skin).unwrap_or(0);
+    SKIN.store(i, Ordering::Relaxed);
+}
+
+fn skin() -> Skin {
+    Skin::ALL.get(SKIN.load(Ordering::Relaxed)).copied().unwrap_or_default()
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
@@ -81,7 +97,7 @@ impl Look {
             && build >= BUILD_WIN11_22H2
             && personalize("EnableTransparency").unwrap_or(1) != 0;
         Look {
-            theme: if light_taskbar() { LIGHT } else { DARK },
+            theme: of_skin(skin(), light_taskbar()),
             border: build < BUILD_WIN11,
             glass: glass.then_some(OPACITY),
         }
@@ -91,7 +107,7 @@ impl Look {
     pub fn apply(mut self, hwnd: HWND) -> Look {
         // 老系统不认识的属性会返回错误，忽略即可
         set_dwm(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE as u32, DWMWCP_ROUND);
-        let dark = self.theme != LIGHT;
+        let dark = self.theme.is_dark();
         set_dwm(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE as u32, i32::from(dark));
         if self.glass.is_some() {
             let kind = DWMSBT_TRANSIENTWINDOW;

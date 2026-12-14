@@ -93,9 +93,10 @@ powershell -ExecutionPolicy Bypass -File scripts\smoke-prefs.ps1
 - 钟声、布谷是运行时算出来的（`chime/synth.rs`），没有音频素材。语音用系统的中文 SAPI，没有就退回钟声。
 - 钟声+语音：钟声异步放出，最后一下敲响约 0.9 秒后开口，余音垫在语音下面，全程约 5 秒（整点）。
   没有中文语音时只响钟声。
-- 报时的同时在鼠标所在屏幕正中弹出时间卡片，只有大字时间，不放标题、日期、星期、农历（用户要求）（`announce.rs`，画面在 `qd-ui/src/announce.rs`）：
+- 报时的同时在鼠标所在屏幕正中弹出时间卡片，只有大字时间，不放标题、日期、星期、农历（用户要求）（`announce.rs`，画面在 `qd-ui/src/announce.rs`），背景 208×80，贴着数字留窄边（用户要求）：
   淡入 0.2 秒、停留 6 秒、淡出 0.6 秒，点一下提前关。不抢焦点、不进任务栏；到点才建窗口，消失即销毁。
-  全屏或锁屏时不弹（即使没开"全屏时静音"，弹窗也会打断全屏游戏）。设置项 `chime_popup`，默认开；
+  全屏或锁屏时不弹（即使没开"全屏时静音"，弹窗也会打断全屏游戏）。显示期间每 250 毫秒把自己放回置顶层最上面
+  （用户要求：除了全屏都要在最前），别的"总在最前"窗口后开也盖不住它；中途有程序进了全屏就直接关掉。设置项 `chime_popup`，默认开；
   设置页和托盘菜单"屏幕中间显示时间"。试听、打开这个开关时也会弹一次给用户看。
 - 过点超过 2 分钟不补报（睡眠唤醒、时钟往前跳）；同一个点 10 分钟内不重复（对时往回拨）。
 - 设置存在 `%APPDATA%\QingDian\settings.ini`，不认识的键原样保留。
@@ -113,11 +114,23 @@ powershell -ExecutionPolicy Bypass -File scripts\smoke-prefs.ps1
   `%APPDATA%\QingDian\cache`。接口在 `miniprogram-1/server/src/routes/desktop.ts`。
 - 本地测试后端：`node tools\local-api\server.mjs 39118`，再设 `QINGDIAN_API=http://127.0.0.1:39118`
   （只有设了 `QINGDIAN_DATA` 的测试实例才认这个变量）。`scripts\smoke-prefs.ps1` 用它做完整测试。
+
+## 皮肤
+
+右键菜单"皮肤"里选：跟随系统（默认，按系统深浅色）、墨蓝、中国红、墨绿、纸张、纯黑（`skin = auto|navy|red|green|paper|black`）。
+每套是一组固定配色，不分深浅（`qd-ui/src/theme.rs` 的 `of_skin`）；高对比度模式优先于皮肤。日历、预报窗口、报时卡片都换，
+任务栏时钟不换（它跟着任务栏的深浅色，换了可能看不清）。加一套皮肤：`theme.rs` 加一组颜色并加进对比度测试，
+`settings.rs` 的 `Skin` 加一项。`festival` 是每套的辅助色（节日名、预报窗口的链接和低温线），要和周末、调休、宜忌的颜色分得开。
+
 ## 替换系统时钟（Win10）
 
 `taskbar.rs`：我们的窗口是系统时钟 `TrayClockWClass` 的子窗口，铺满它，在独立线程里运行。
 
-时间默认 24 小时制（`clock_24h = on`，如 16:05），不看系统格式。选 12 小时制时照用系统的 12 小时格式；
+任务栏时钟默认和系统时钟一样：第一行时间和星期（03:03 星期三），第二行日期（2026-12-09）；
+时钟窄了先省星期，日期缩成 12/9（`qd-ui/src/bar.rs`）。第二行可选日期 / 农历 / 天气（`clock_line = date|lunar|weather`，
+默认 date；旧版的 `clock_weather = on` 读作天气），在预报窗口"切换城市"里选。
+
+时间默认 24 小时制（`clock_24h = on`，如 16:05、03:03，补零），不看系统格式。选 12 小时制时照用系统的 12 小时格式；
 系统本身是 24 小时制就自己拼，"上午/下午"在前、AM/PM 在后。设置页"替换系统时钟"那一行开关左边选，立即生效。
 
 - 为什么是子窗口：做成兄弟窗口时，托盘图标一闪烁，资源管理器就把系统时钟提到最前，每秒都要抢回来。
@@ -153,6 +166,9 @@ powershell -ExecutionPolicy Bypass -File scripts\smoke-prefs.ps1
   按"附近人口最多"猜过，兴安盟会落到吉林白城。
 
 ## 你的程序正在运行时怎么编译
+
+真实后端地址不在公开仓库里：写在 `scripts\local-api-base.txt`（一行，已被 git 忽略），`. .\scripts\env.ps1` 会把它设成
+编译期变量 `QINGDIAN_API_BASE`。没有这个文件编出来的程序连的是占位域名，天气、节假日、检查更新都取不到。
 
 正在运行的 exe 占着 `target\release`，编到别处再用 `$env:QD_EXE` 指给测试脚本：
 

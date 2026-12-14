@@ -3,7 +3,7 @@
 use std::ptr::null;
 
 use qd_core::chime::Sound;
-use qd_core::settings::Change;
+use qd_core::settings::{Change, Skin};
 use qd_ui::{Prefs, Update};
 use windows_sys::Win32::Foundation::{HWND, POINT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -79,6 +79,10 @@ fn build(prefs: &Prefs) -> Vec<Item> {
         change("全屏时静音", Change::MuteFullscreen(!r.mute_fullscreen), r.mute_fullscreen),
         change("锁屏时静音", Change::MuteLocked(!r.mute_locked), r.mute_locked),
     ];
+    let skins = Skin::ALL
+        .into_iter()
+        .map(|k| change(k.label(), Change::Skin(k), prefs.settings.skin == k))
+        .collect();
     let mut items = vec![
         entry("打开日历", Command::Open, false),
         Item::Separator,
@@ -86,6 +90,7 @@ fn build(prefs: &Prefs) -> Vec<Item> {
         Item::Sub { label: "报时设置", items: options },
         entry("试听", Command::Preview, false),
         Item::Separator,
+        Item::Sub { label: "皮肤", items: skins },
         entry("调整日期和时间", Command::DateTime, false),
         entry("设置…", Command::Settings, false),
     ];
@@ -172,7 +177,10 @@ mod tests {
             let mut p = prefs(true);
             p.settings.apply(*c);
             let after = &flatten(&build(&p))[i];
-            let choice = matches!(c, Change::HalfHour(_) | Change::Sound(_) | Change::Volume(_));
+            let choice = matches!(
+                c,
+                Change::HalfHour(_) | Change::Sound(_) | Change::Volume(_) | Change::Skin(_)
+            );
             assert_eq!(after.2, choice || !was, "{label}");
         }
     }

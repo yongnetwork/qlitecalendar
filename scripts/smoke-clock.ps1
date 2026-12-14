@@ -161,24 +161,27 @@ try {
     Check 'killed: system clock shows again' ($d -eq 0) "$d pixels differ"
     Check 'taskbar alive' ([B]::PingMs() -ge 0)
 
-    # second line: weather instead of the lunar date (from the cache; a test instance has no server)
+    # second line: date by default, or the lunar date, or weather (from the cache; a test instance has no server)
     function Set-Weather($ageHours) { New-Item -ItemType Directory -Force (Join-Path $data 'cache') | Out-Null; $t = [long]([DateTime]::UtcNow.AddHours(-$ageHours).ToFileTimeUtc() / 10000); $city = -join [char[]](0x5357, 0x4EAC); $sky = -join [char[]](0x5C0F, 0x96E8); [IO.File]::WriteAllText((Join-Path $data 'cache\weather.txt'), "$t`nauto`n{`"city`":`"$city`",`"weather`":`"$sky`",`"temp`":16}") }
-    function Get-Clock($weather, $ageHours) {
+    function Get-Clock($line, $ageHours) {
         Set-Weather $ageHours
-        [IO.File]::WriteAllText($ini, "welcomed = on`r`nhotkey = off`r`nchime = off`r`nreplace_clock = on`r`nclock_weather = $weather`r`n")
+        [IO.File]::WriteAllText($ini, "welcomed = on`r`nhotkey = off`r`nchime = off`r`nreplace_clock = on`r`nclock_line = $line`r`n")
         Wait-QuietMinute 8; Start-App; [void](Wait-Until { [B]::Ours() -ne [IntPtr]::Zero }); Start-Sleep -Milliseconds 700
-        $pic = Get-Pic; if ($Shot) { Save-Shot "line-$weather-$ageHours" }
+        $pic = Get-Pic; if ($Shot) { Save-Shot "line-$line-$ageHours" }
         $script:minute = (Get-Date).Minute
         [void][W]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void]$p.WaitForExit(3000); Start-Sleep -Milliseconds 300
         , $pic
     }
     # compare only the second line: the minute may change between two runs
     function Get-Lower($pic) { $w = ($cr.R - $cr.L) * 4; $rows = [int](($cr.B - $cr.T) / 2) - 1; , $pic[0..(54 + $w * $rows - 1)] }
-    $lunar = Get-Lower (Get-Clock 'off' 0); $rain = Get-Lower (Get-Clock 'on' 0); $old = Get-Lower (Get-Clock 'on' 7)
-    $d = Get-Diff $lunar $rain
-    Check 'weather replaces the lunar line' ($d -gt 20) "$d pixels"
-    $d = Get-Diff $lunar $old
-    Check 'weather older than 6 hours is not shown' ($d -eq 0) "$d pixels"
+    $date = Get-Lower (Get-Clock 'date' 0); $lunar = Get-Lower (Get-Clock 'lunar' 0)
+    $rain = Get-Lower (Get-Clock 'weather' 0); $old = Get-Lower (Get-Clock 'weather' 7)
+    $d = Get-Diff $date $lunar
+    Check 'lunar replaces the date line' ($d -gt 20) "$d pixels"
+    $d = Get-Diff $date $rain
+    Check 'weather replaces the date line' ($d -gt 20) "$d pixels"
+    $d = Get-Diff $date $old
+    Check 'weather older than 6 hours is not shown (date instead)' ($d -eq 0) "$d pixels"
 
     # setting off: never touches the taskbar
     [IO.File]::WriteAllText($ini, "welcomed = on`r`nhotkey = off`r`nchime = off`r`nreplace_clock = off`r`n")

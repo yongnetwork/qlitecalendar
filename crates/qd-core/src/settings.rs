@@ -22,8 +22,10 @@ pub struct Settings {
     pub weather: bool,
     /// 天气的城市，None 是按网络位置自动定位
     pub city: Option<CityId>,
-    /// 任务栏时钟第二行显示天气，而不是农历
-    pub clock_weather: bool,
+    /// 任务栏时钟第二行显示什么
+    pub clock_line: ClockLine,
+    /// 日历、预报窗口和报时卡片的配色
+    pub skin: Skin,
     /// 已经看过首次使用的引导
     pub welcomed: bool,
     /// 不认识的键，多半来自更新的版本
@@ -41,9 +43,90 @@ impl Default for Settings {
             hour24: true,
             weather: true,
             city: None,
-            clock_weather: false,
+            clock_line: ClockLine::Date,
+            skin: Skin::Auto,
             welcomed: false,
             unknown: Vec::new(),
+        }
+    }
+}
+
+/// 任务栏时钟第二行
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ClockLine {
+    /// 2026-12-09（默认，和系统时钟一样）
+    #[default]
+    Date,
+    /// 12/9 十九
+    Lunar,
+    /// 小雨 16°
+    Weather,
+}
+
+impl ClockLine {
+    pub const ALL: [ClockLine; 3] = [ClockLine::Date, ClockLine::Lunar, ClockLine::Weather];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            ClockLine::Date => "date",
+            ClockLine::Lunar => "lunar",
+            ClockLine::Weather => "weather",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<ClockLine> {
+        ClockLine::ALL.into_iter().find(|l| l.id() == id)
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ClockLine::Date => "日期",
+            ClockLine::Lunar => "农历",
+            ClockLine::Weather => "天气",
+        }
+    }
+}
+
+/// 皮肤：跟随系统的深浅色，或者固定一套配色
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Skin {
+    /// 系统浅色时是墨蓝，深色时是深灰
+    #[default]
+    Auto,
+    Navy,
+    Red,
+    Green,
+    Paper,
+    Black,
+}
+
+impl Skin {
+    pub const ALL: [Skin; 6] =
+        [Skin::Auto, Skin::Navy, Skin::Red, Skin::Green, Skin::Paper, Skin::Black];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Skin::Auto => "auto",
+            Skin::Navy => "navy",
+            Skin::Red => "red",
+            Skin::Green => "green",
+            Skin::Paper => "paper",
+            Skin::Black => "black",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Skin> {
+        Skin::ALL.into_iter().find(|s| s.id() == id)
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Skin::Auto => "跟随系统",
+            Skin::Navy => "墨蓝",
+            Skin::Red => "中国红",
+            Skin::Green => "墨绿",
+            Skin::Paper => "纸张",
+            Skin::Black => "纯黑",
         }
     }
 }
@@ -69,7 +152,8 @@ pub enum Change {
     Hour24(bool),
     Weather(bool),
     City(Option<CityId>),
-    ClockWeather(bool),
+    ClockLine(ClockLine),
+    Skin(Skin),
 }
 
 const DAY: u32 = 24 * 60;
@@ -134,7 +218,11 @@ impl Settings {
             "weather" => set(&mut self.weather, parse_bool(v)),
             "weather_city" if v == "auto" => self.city = None,
             "weather_city" => set(&mut self.city, CityId::parse(v).map(Some)),
-            "clock_weather" => set(&mut self.clock_weather, parse_bool(v)),
+            "clock_line" => set(&mut self.clock_line, ClockLine::from_id(v)),
+            "skin" => set(&mut self.skin, Skin::from_id(v)),
+            // 旧版本只有"天气 / 农历"两种，农历那时是默认，现在默认改成日期
+            "clock_weather" if parse_bool(v) == Some(true) => self.clock_line = ClockLine::Weather,
+            "clock_weather" => {}
             "welcomed" => set(&mut self.welcomed, parse_bool(v)),
             "" => {}
             _ => {
@@ -167,7 +255,8 @@ impl Settings {
             ("clock_24h", on(self.hour24)),
             ("weather", on(self.weather)),
             ("weather_city", self.city.map_or_else(|| "auto".to_string(), CityId::text)),
-            ("clock_weather", on(self.clock_weather)),
+            ("clock_line", self.clock_line.id().to_string()),
+            ("skin", self.skin.id().to_string()),
             ("welcomed", on(self.welcomed)),
         ];
         let unknown = self.unknown.iter().map(|(k, v)| (k.as_str(), v.clone()));
@@ -195,7 +284,8 @@ impl Settings {
             Change::Hour24(b) => self.hour24 = b,
             Change::Weather(b) => self.weather = b,
             Change::City(c) => self.city = c.filter(|c| c.location().is_some()),
-            Change::ClockWeather(b) => self.clock_weather = b,
+            Change::ClockLine(l) => self.clock_line = l,
+            Change::Skin(k) => self.skin = k,
         }
     }
 }
@@ -283,12 +373,37 @@ mod tests {
             Change::Weather(false),
             Change::City(CityId::parse("江苏/南京")),
             Change::City(Some(CityId { province: 200, city: 200 })),
-            Change::ClockWeather(true),
+            Change::ClockLine(ClockLine::Weather),
+            Change::ClockLine(ClockLine::Lunar),
+            Change::Skin(Skin::Paper),
+            Change::Skin(Skin::Black),
         ];
         for c in changes {
             let mut s = Settings::default();
             s.apply(c);
             assert_eq!(Settings::parse(&s.to_text()), s, "{c:?}");
+        }
+    }
+
+    #[test]
+    fn clock_line_defaults_to_the_date_and_reads_old_files() {
+        assert_eq!(Settings::default().clock_line, ClockLine::Date);
+        // 旧版本写的：开了天气的照旧，没开的（当时是农历）换成新的默认
+        assert_eq!(Settings::parse("clock_weather = on").clock_line, ClockLine::Weather);
+        assert_eq!(Settings::parse("clock_weather = off").clock_line, ClockLine::Date);
+        assert_eq!(Settings::parse("clock_line = lunar").clock_line, ClockLine::Lunar);
+        assert_eq!(Settings::parse("clock_line = xyz").clock_line, ClockLine::Date);
+        let text = Settings::default().to_text();
+        assert!(text.contains("clock_line = date") && !text.contains("clock_weather"));
+    }
+
+    #[test]
+    fn skin_defaults_to_following_the_system() {
+        assert_eq!(Settings::default().skin, Skin::Auto);
+        assert_eq!(Settings::parse("skin = red").skin, Skin::Red);
+        assert_eq!(Settings::parse("skin = rainbow").skin, Skin::Auto);
+        for k in Skin::ALL {
+            assert_eq!(Skin::from_id(k.id()), Some(k));
         }
     }
 }

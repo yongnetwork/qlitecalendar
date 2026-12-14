@@ -575,7 +575,9 @@ mod tests {
         p.status.clock_supported = true;
         p.settings.weather = false;
         let f = fc(&p, Screen::Weather, None);
-        let line = find(&f, |a| *a == Act::Change(Change::ClockWeather(true)));
+        let line = find(&f, |a| {
+            *a == Act::Change(Change::ClockLine(qd_core::settings::ClockLine::Weather))
+        });
         let r = f.rect(line);
         assert_eq!(f.hit(Point { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 }), None);
         assert_eq!(f.press(line).act, None);

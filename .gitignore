@@ -1,3 +1,4 @@
 target/
 /.toolchain/
 /dist/
+/scripts/local-api-base.txt

@@ -257,10 +257,15 @@ try {
     # Submenu: the third item, Right enters it with its first entry selected; second entry = every half hour.
     Invoke-Menu $DOWN, $DOWN, $DOWN, $RIGHT, $DOWN, $ENTER
     Check 'submenu switches to half hours' ((Get-Ini 'chime_half_hour') -eq 'on')
-    Invoke-Menu $UP, $UP, $UP, $UP, $ENTER
+    # Skin submenu, fourth from the bottom; entries: auto, navy, red, ...
+    Invoke-Menu $UP, $UP, $UP, $UP, $RIGHT, $DOWN, $DOWN, $ENTER
+    Check 'skin submenu picks red and saves' ((Get-Ini 'skin') -eq 'red')
+    Invoke-Menu $UP, $UP, $UP, $UP, $RIGHT, $ENTER
+    Check 'and back to following the system' ((Get-Ini 'skin') -eq 'auto')
+    Invoke-Menu $UP, $UP, $UP, $UP, $UP, $ENTER
     Check 'preview starts the player' (Wait-Until { (Get-Players).Count -eq 1 } 2000)
     $first = (Get-Players)[0].Id
-    Invoke-Menu $UP, $UP, $UP, $UP, $ENTER
+    Invoke-Menu $UP, $UP, $UP, $UP, $UP, $ENTER
     Check 'second preview replaces the first' ((Wait-Until { (Get-Players).Count -eq 1 -and (Get-Players)[0].Id -ne $first } 2000))
     Check 'player finishes by itself' (Wait-Until { (Get-Players).Count -eq 0 } 8000)
     $q = Get-Process -Id $p.Id
@@ -270,7 +275,7 @@ try {
     [void][W]::PostKey($pop, 0x1B)
     $mc = Measure-Idle 5
     Check 'idle CPU with the chime armed' ($mc -lt 2) ('{0:N2} Mcycles' -f $mc)
-    Invoke-Menu $UP, $UP, $UP, $UP, $ENTER
+    Invoke-Menu $UP, $UP, $UP, $UP, $UP, $ENTER
     [void](Wait-Until { (Get-Players).Count -eq 1 } 2000)
     Invoke-Menu $UP, $ENTER
     Check 'Exit menu item quits' ($p.WaitForExit(3000)) "exit=$($p.ExitCode)"

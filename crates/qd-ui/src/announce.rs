@@ -5,10 +5,8 @@ use crate::display_list::{Align, Cmd, DisplayList};
 use crate::geometry::Rect;
 use crate::theme::Theme;
 
-/// 逻辑像素
-pub const SIZE: (f32, f32) = (300.0, 116.0);
-/// 时间那一行的高度，在卡片里上下居中
-const LINE: f32 = 80.0;
+/// 逻辑像素。贴着数字留一圈窄边，背景不要太大（用户要求）
+pub const SIZE: (f32, f32) = (208.0, 80.0);
 const FADE_IN: u64 = 200;
 /// 完全显示的时长，够放完"钟声+语音"
 const HOLD: u64 = 6000;
@@ -24,7 +22,7 @@ pub fn paint(hour: u32, minute: u32, theme: &Theme, border: bool) -> DisplayList
         cmds.push(Cmd::Stroke { rect, radius: 0.0, width: 1.0, color: theme.border });
     }
     cmds.push(Cmd::Text {
-        rect: Rect::new(0.0, (h - LINE) / 2.0, w, LINE),
+        rect: Rect::new(0.0, 0.0, w, h),
         text: format!("{hour:02}:{minute:02}"),
         size: 64.0,
         bold: true,
@@ -78,10 +76,10 @@ mod tests {
     fn everything_fits() {
         for theme in [LIGHT, DARK] {
             for (text, size, rect) in texts(&paint(23, 30, &theme, true)) {
-                assert!(text_width(&text, size) <= rect.w - 24.0, "{text}");
-                assert!(rect.y >= 12.0 && rect.y + rect.h <= SIZE.1 - 12.0, "{text}");
-                // 上下留白一样
-                assert_eq!(rect.y, SIZE.1 - rect.y - rect.h);
+                assert!(text_width(&text, size) <= rect.w - 16.0, "{text}");
+                assert!(size <= rect.h - 16.0, "{text}");
+                // 在卡片正中
+                assert_eq!(rect, Rect::new(0.0, 0.0, SIZE.0, SIZE.1));
             }
         }
     }

@@ -1,4 +1,5 @@
-//! 任务栏上替换系统时钟的那一小块：上面时间，下面日期和农历。
+//! 任务栏上替换系统时钟的那一小块：上面时间和星期，下面日期（或农历、天气）。
+//! 和系统时钟一样默认是 03:03 星期三 / 2026-12-09；放不下就从详到略地省。
 
 use qd_core::calendar::{cell, Holidays};
 use qd_core::Date;
@@ -19,15 +20,21 @@ pub struct Bar<'a> {
     pub today: Date,
     pub light: bool,
     pub hover: bool,
-    /// 第二行改为天气：霾 16°、16°，从详到略。空的就显示农历
+    /// 第二行显示农历，而不是日期
+    pub lunar: bool,
+    /// 第二行改为天气：霾 16°、16°，从详到略。空的就按 lunar 显示日期或农历
     pub weather: &'a [String],
 }
 
 /// 第二行从详到略的几种写法
-fn date_lines(today: Date) -> [String; 3] {
-    let label = cell(today, &Holidays::default()).label;
-    let date = format!("{}/{}", today.month, today.day);
-    [format!("{date} {label}"), label, date]
+fn date_lines(today: Date, lunar: bool) -> Vec<String> {
+    let short = format!("{}/{}", today.month, today.day);
+    if lunar {
+        let label = cell(today, &Holidays::default()).label;
+        vec![format!("{short} {label}"), label, short]
+    } else {
+        vec![format!("{}-{:02}-{:02}", today.year, today.month, today.day), short]
+    }
 }
 
 /// measure 给出文字的实际宽度（逻辑像素）。背景色配合 backdrop 的不透明度使用。
@@ -36,11 +43,14 @@ pub fn paint_bar(bar: &Bar, measure: impl Fn(&str, f32) -> f32) -> DisplayList {
     let ink = Color(if bar.light { 0x000000 } else { 0xFFFFFF });
     let room = w - 2.0 * MARGIN;
     let fits = |s: &String| !s.is_empty() && measure(s, FONT) <= room;
-    let candidates = bar.weather.iter().cloned().chain(date_lines(bar.today));
+    let candidates = bar.weather.iter().cloned().chain(date_lines(bar.today, bar.lunar));
     let date = { candidates }.find(fits).unwrap_or_default();
+    // 时间后面带星期，放不下就只有时间
+    let weekday = format!("{} 星期{}", bar.time, bar.today.weekday_name());
+    let time = Some(weekday).filter(fits).unwrap_or_else(|| bar.time.to_string());
 
     // 任务栏很矮时（小图标模式）只放得下一行
-    let mut lines = vec![bar.time.to_string()];
+    let mut lines = vec![time];
     if h >= 2.0 * LINE && !date.is_empty() {
         lines.push(date);
     }
@@ -78,9 +88,16 @@ mod tests {
         s.chars().map(|c| if c >= '\u{2E80}' { size } else { size * 0.55 }).sum()
     }
 
-    fn lines(w: f32, h: f32, today: Date) -> Vec<String> {
-        let bar =
-            Bar { size: (w, h), time: "3:38 AM", today, light: false, hover: false, weather: &[] };
+    fn lines_of(w: f32, h: f32, today: Date, lunar: bool) -> Vec<String> {
+        let bar = Bar {
+            size: (w, h),
+            time: "3:38 AM",
+            today,
+            light: false,
+            hover: false,
+            lunar,
+            weather: &[],
+        };
         let f = |c: Cmd| match c {
             Cmd::Text { text, rect, .. } => {
                 assert!(rect.y >= 0.0 && rect.y + rect.h <= h && rect.w <= w);
@@ -89,6 +106,20 @@ mod tests {
             _ => unreachable!(),
         };
         paint_bar(&bar, measure).cmds.into_iter().map(f).collect()
+    }
+
+    fn lines(w: f32, h: f32, today: Date) -> Vec<String> {
+        lines_of(w, h, today, true)
+    }
+
+    #[test]
+    fn shows_time_weekday_and_date_by_default() {
+        // 和系统时钟一样宽时：03:03 星期三 / 2026-12-09
+        let wide = lines_of(100.0, 40.0, Date::new(2026, 12, 9), false);
+        assert_eq!(wide, ["3:38 AM 星期三", "2026-12-09"]);
+        // 窄了先省星期，再把日期缩短
+        assert_eq!(lines_of(64.0, 40.0, Date::new(2026, 12, 9), false), ["3:38 AM", "12/9"]);
+        assert_eq!(lines_of(100.0, 30.0, Date::new(2026, 12, 9), false), ["3:38 AM 星期三"]);
     }
 
     #[test]
@@ -133,6 +164,7 @@ mod tests {
                 today,
                 light: false,
                 hover: false,
+                lunar: true,
                 weather: &weather,
             };
             match paint_bar(&bar, measure).cmds.pop() {
@@ -153,6 +185,7 @@ mod tests {
             today: Date::new(2026, 12, 1),
             light,
             hover: false,
+            lunar: false,
             weather: &[],
         };
         assert_eq!(paint_bar(&bar(true), measure).background, Color(0x000000));

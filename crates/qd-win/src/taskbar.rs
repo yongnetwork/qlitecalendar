@@ -73,6 +73,7 @@ pub struct TaskbarClock {
     done: Receiver<()>,
     weather: Arc<Mutex<Vec<String>>>,
     hour24: Arc<AtomicBool>,
+    lunar: Arc<AtomicBool>,
 }
 
 /// Win11 的时钟不是独立窗口，没法这样替换
@@ -119,7 +120,9 @@ impl TaskbarClock {
         let (owner, clock) = (owner as isize, clock as isize);
         let weather = Arc::new(Mutex::new(Vec::new()));
         let hour24 = Arc::new(AtomicBool::new(hour24));
-        let shared_view = Shared { weather: weather.clone(), hour24: hour24.clone() };
+        let lunar = Arc::new(AtomicBool::new(false));
+        let shared_view =
+            Shared { weather: weather.clone(), hour24: hour24.clone(), lunar: lunar.clone() };
         let (ready, wait) = channel();
         let (alive, done) = channel::<()>();
         std::thread::Builder::new()
@@ -136,7 +139,15 @@ impl TaskbarClock {
             done,
             weather,
             hour24,
+            lunar,
         })
+    }
+
+    /// 第二行显示农历，否则显示日期（有天气时显示天气）
+    pub fn set_lunar(&self, on: bool) {
+        if self.lunar.swap(on, Ordering::AcqRel) != on {
+            self.refresh();
+        }
     }
 
     /// 改成 24 小时制或 12 小时制
@@ -163,7 +174,7 @@ impl TaskbarClock {
         self.post(WM_REFRESH);
     }
 
-    /// 第二行要显示的天气，从详到略；空的显示农历
+    /// 第二行要显示的天气，从详到略；空的显示日期或农历
     pub fn set_weather(&self, lines: Vec<String>) {
         let mut current = self.weather.lock().unwrap_or_else(|e| e.into_inner());
         if *current != lines {
@@ -194,6 +205,7 @@ impl Drop for TaskbarClock {
 struct Shared {
     weather: Arc<Mutex<Vec<String>>>,
     hour24: Arc<AtomicBool>,
+    lunar: Arc<AtomicBool>,
 }
 
 /// 时钟线程自己的状态
@@ -323,11 +335,11 @@ unsafe fn set_clip_children(clock: HWND, on: bool) {
     }
 }
 
-/// 24 小时制是 16:05；12 小时制尽量照用户在系统里设的格式，系统本身是 24 小时制时
+/// 24 小时制是 16:05、03:03（和系统时钟一样补零）；12 小时制尽量照用户在系统里设的格式，系统本身是 24 小时制时
 /// 才自己拼一个，上午下午的位置按语言习惯：中文在前，英文在后
 fn time_text(hour24: bool) -> String {
     let c = clock::local_now().1;
-    let plain = || format!("{}:{:02}", c.hour, c.minute);
+    let plain = || format!("{:02}:{:02}", c.hour, c.minute);
     if hour24 {
         return plain();
     }
@@ -394,7 +406,8 @@ fn refresh(force: bool) {
     let hwnd = with(|s| {
         // 主线程只在改文字的一瞬间持有这把锁，不会让任务栏等
         let weather = s.shared.weather.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let key = format!("{time}|{today:?}|{light}|{}|{weather:?}", s.hover);
+        let lunar = s.shared.lunar.load(Ordering::Acquire);
+        let key = format!("{time}|{today:?}|{light}|{}|{lunar}|{weather:?}", s.hover);
         if !force && s.shown == key {
             return null_mut();
         }
@@ -403,7 +416,8 @@ fn refresh(force: bool) {
         let scale = unsafe { GetDpiForWindow(s.hwnd) }.max(96) as f32 / 96.0;
         let Some(mut dib) = Dib::new(w, h) else { return null_mut() };
         let size = (w as f32 / scale, h as f32 / scale);
-        let bar = Bar { size, time: &time, today, light, hover: s.hover, weather: &weather };
+        let hover = s.hover;
+        let bar = Bar { size, time: &time, today, light, hover, lunar, weather: &weather };
         let list = paint_bar(&bar, |t, size| measure(dib.dc, t, size, scale));
         let full = Rect::new(0.0, 0.0, size.0 + 1.0, size.1 + 1.0);
         draw_translucent(&mut dib, &list, scale, full, backdrop(s.hover));
@@ -620,12 +634,17 @@ mod tests {
             }
             dib.pixels().to_vec()
         };
+        let date = picture();
+        assert!(date.iter().any(|p| p & 0xFFFFFF != date[0] & 0xFFFFFF), "画出了字");
+        clock.set_lunar(true);
         let lunar = picture();
-        assert!(lunar.iter().any(|p| p & 0xFFFFFF != lunar[0] & 0xFFFFFF), "画出了字");
+        assert_ne!(lunar, date, "换成了农历");
         clock.set_weather(vec!["小雨 16°".into(), "16°".into()]);
         assert_ne!(picture(), lunar, "换成了天气");
         clock.set_weather(Vec::new());
         assert_eq!(picture(), lunar, "没有天气就换回农历");
+        clock.set_lunar(false);
+        assert_eq!(picture(), date, "再换回日期");
 
         let r = clock.rect().unwrap();
         assert_eq!((r.right - r.left, r.bottom - r.top), (64, 40));

@@ -2,7 +2,7 @@
 //! 只描述内容，命中判断在 view.rs，绘制在 paint.rs，两边用的是同一份。
 
 use qd_core::chime::Sound;
-use qd_core::settings::{Change, Settings};
+use qd_core::settings::{Change, ClockLine, Settings};
 use qd_core::weather::{cities, province_name, provinces, CityId, Weather};
 
 use crate::geometry::Rect;
@@ -401,15 +401,15 @@ fn weather_switches(b: &mut Builder, prefs: &Prefs) {
     let s = &prefs.settings;
     b.toggle("显示天气", s.weather, Act::Change(Change::Weather(!s.weather)));
     if prefs.status.clock_supported {
-        let line = |on| Act::Change(Change::ClockWeather(on));
-        b.choices(
-            "任务栏时钟第二行",
-            60.0,
-            vec![
-                ("农历", !s.clock_weather, line(false), true),
-                ("天气", s.clock_weather, line(true), s.weather),
-            ],
-        );
+        // 天气要开着才能选天气
+        let items = ClockLine::ALL
+            .into_iter()
+            .map(|l| {
+                let usable = l != ClockLine::Weather || s.weather;
+                (l.label(), s.clock_line == l, Act::Change(Change::ClockLine(l)), usable)
+            })
+            .collect();
+        b.choices("任务栏时钟第二行", 52.0, items);
     }
 }
 
