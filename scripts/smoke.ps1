@@ -290,6 +290,6 @@ finally {
 }
 
 $vi = (Get-Item $exe).VersionInfo
-Check 'version info' ($vi.FileVersion -eq '0.1.0' -and $vi.FileDescription -eq (-join [char[]](0x8F7B, 0x70B9, 0x65E5, 0x5386))) "$($vi.FileDescription) $($vi.FileVersion)"
+Check 'version info' ($vi.FileVersion -eq '0.2.0' -and $vi.FileDescription -eq (-join [char[]](0x8F7B, 0x70B9, 0x65E5, 0x5386))) "$($vi.FileDescription) $($vi.FileVersion)"
 "failed: $script:failed"
 exit $script:failed
